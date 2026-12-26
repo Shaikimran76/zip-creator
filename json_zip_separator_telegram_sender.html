@@ -1,0 +1,1025 @@
+<!DOCTYPE html>
+<html lang="en" class="dark">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>JSON Zip Separator & Telegram Sender</title>
+  <!-- Google Fonts: Inter & JetBrains Mono -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap" rel="stylesheet">
+  <!-- Tailwind CSS -->
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: {
+        extend: {
+          fontFamily: {
+            sans: ['Inter', 'sans-serif'],
+            mono: ['JetBrains Mono', 'monospace'],
+          },
+          colors: {
+            glass: 'rgba(17, 24, 39, 0.65)',
+            glassBorder: 'rgba(255, 255, 255, 0.08)',
+          }
+        }
+      }
+    }
+  </script>
+  <!-- JSZip -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/jszip/3.10.1/jszip.min.js"></script>
+  <!-- Lucide Icons -->
+  <script src="https://unpkg.com/lucide@latest"></script>
+  <style>
+    body {
+      font-family: 'Inter', sans-serif;
+      background-color: #050811;
+      background-image:
+        radial-gradient(at 0% 0%, rgba(56, 189, 248, 0.14) 0px, transparent 50%),
+        radial-gradient(at 100% 0%, rgba(139, 92, 246, 0.14) 0px, transparent 50%),
+        radial-gradient(at 50% 100%, rgba(16, 185, 129, 0.09) 0px, transparent 50%);
+      background-attachment: fixed;
+    }
+    .glass-card {
+      background: rgba(15, 23, 42, 0.62);
+      backdrop-filter: blur(18px);
+      -webkit-backdrop-filter: blur(18px);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 8px 32px 0 rgba(0, 0, 0, 0.37);
+    }
+    ::-webkit-scrollbar { width: 6px; height: 6px; }
+    ::-webkit-scrollbar-track { background: rgba(15, 23, 42, 0.4); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb { background: rgba(148, 163, 184, 0.25); border-radius: 9999px; }
+    ::-webkit-scrollbar-thumb:hover { background: rgba(148, 163, 184, 0.45); }
+    input[type="range"] { accent-color: #38bdf8; }
+  </style>
+</head>
+<body class="text-slate-100 min-h-screen antialiased selection:bg-sky-500/30 selection:text-sky-200">
+
+  <!-- Toast / Message Box Container -->
+  <div id="toastContainer" class="fixed top-4 right-4 z-50 flex flex-col gap-2 max-w-sm w-full px-4 pointer-events-none"></div>
+
+  <div class="max-w-6xl mx-auto px-4 sm:px-6 py-6 sm:py-10 space-y-6">
+
+    <!-- Header -->
+    <header class="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pb-3 border-b border-white/10">
+      <div class="flex items-center gap-3.5">
+        <div class="w-11 h-11 rounded-2xl bg-gradient-to-br from-sky-500 via-blue-600 to-indigo-600 flex items-center justify-center shadow-lg shadow-sky-500/25 shrink-0">
+          <i data-lucide="package-open" class="w-6 h-6 text-white"></i>
+        </div>
+        <div>
+          <h1 class="text-xl sm:text-2xl font-bold tracking-tight bg-gradient-to-r from-white via-sky-100 to-indigo-200 bg-clip-text text-transparent">
+            JSON Zip Separator & Telegram Sender
+          </h1>
+          <p class="text-xs sm:text-sm text-slate-400">100% client-side • Splits JSON archives & sends every part + remaining ZIP to Telegram</p>
+        </div>
+      </div>
+      <div class="flex items-center gap-2 self-start sm:self-auto">
+        <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-medium bg-emerald-500/10 text-emerald-300 border border-emerald-500/20">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          No Backend • Local Browser
+        </span>
+      </div>
+    </header>
+
+    <!-- Main Grid -->
+    <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+
+      <!-- Left Column: Upload & Separation Config (7 cols) -->
+      <div class="lg:col-span-7 space-y-6">
+
+        <!-- 1. Upload Source ZIP -->
+        <section class="glass-card rounded-2xl p-5 sm:p-6 space-y-4">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-semibold flex items-center gap-2 text-white">
+              <i data-lucide="upload-cloud" class="w-4 h-4 text-sky-400"></i>
+              1. Upload Source ZIP
+            </h2>
+            <button id="clearZipBtn" type="button" class="hidden text-xs text-rose-400 hover:text-rose-300 flex items-center gap-1 px-2.5 py-1 rounded-lg hover:bg-rose-500/10 transition">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i> Clear
+            </button>
+          </div>
+
+          <div id="dropzone" class="relative border-2 border-dashed border-slate-700 hover:border-sky-500/70 rounded-2xl p-6 sm:p-8 text-center transition-all cursor-pointer bg-slate-900/40 hover:bg-sky-500/5 group">
+            <input type="file" id="zipInput" accept=".zip,application/zip" class="absolute inset-0 w-full h-full opacity-0 cursor-pointer" />
+            <div class="flex flex-col items-center gap-3 pointer-events-none">
+              <div class="w-12 h-12 rounded-2xl bg-slate-800/80 group-hover:bg-sky-500/20 flex items-center justify-center transition-colors border border-white/5">
+                <i data-lucide="file-archive" class="w-6 h-6 text-slate-400 group-hover:text-sky-400 transition-colors"></i>
+              </div>
+              <div>
+                <p class="text-sm font-medium text-slate-200">
+                  Drag & drop your <span class="text-sky-400">.zip</span> file here, or <span class="underline text-sky-400">browse</span>
+                </p>
+                <p class="text-xs text-slate-400 mt-1">Extracts all .json recursively • Ignores __MACOSX & directories</p>
+              </div>
+            </div>
+          </div>
+
+          <!-- Parsed ZIP Summary -->
+          <div id="zipSummary" class="hidden space-y-4 pt-2">
+            <div class="grid grid-cols-3 gap-3">
+              <div class="bg-slate-900/60 border border-white/5 rounded-xl p-3">
+                <p class="text-[11px] uppercase tracking-wider text-slate-400">JSON Files</p>
+                <p id="jsonCount" class="text-xl font-bold text-sky-400 mt-0.5">0</p>
+              </div>
+              <div class="bg-slate-900/60 border border-white/5 rounded-xl p-3">
+                <p class="text-[11px] uppercase tracking-wider text-slate-400">Ignored</p>
+                <p id="ignoredCount" class="text-xl font-bold text-slate-300 mt-0.5">0</p>
+              </div>
+              <div class="bg-slate-900/60 border border-white/5 rounded-xl p-3">
+                <p class="text-[11px] uppercase tracking-wider text-slate-400">Source Size</p>
+                <p id="zipSize" class="text-xl font-bold text-indigo-300 mt-0.5">0 KB</p>
+              </div>
+            </div>
+
+            <!-- Sort Order -->
+            <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 bg-slate-900/40 rounded-xl p-2.5 border border-white/5">
+              <div class="flex items-center gap-2 text-xs text-slate-300 px-1">
+                <i data-lucide="arrow-up-down" class="w-3.5 h-3.5 text-sky-400"></i>
+                <span>Sort JSON order:</span>
+              </div>
+              <select id="sortOrder" class="bg-slate-900 border border-slate-700 text-slate-200 text-xs rounded-lg px-3 py-1.5 focus:outline-none focus:border-sky-500">
+                <option value="original">Original ZIP Order</option>
+                <option value="az">Alphabetical (A → Z)</option>
+                <option value="za">Alphabetical (Z → A)</option>
+                <option value="reversed">Reversed (Bottom → Top)</option>
+              </select>
+            </div>
+
+            <!-- Collapsible Filename Preview -->
+            <div class="border border-white/5 rounded-xl overflow-hidden bg-slate-900/40">
+              <button id="toggleFileListBtn" type="button" class="w-full flex items-center justify-between px-4 py-2.5 text-xs font-medium text-slate-300 hover:bg-white/5 transition">
+                <span class="flex items-center gap-2">
+                  <i data-lucide="list" class="w-3.5 h-3.5 text-slate-400"></i>
+                  Preview JSON Filenames (<span id="previewCountLabel">0</span>)
+                </span>
+                <i id="fileListChevron" data-lucide="chevron-down" class="w-4 h-4 text-slate-400 transition-transform"></i>
+              </button>
+              <div id="fileListContainer" class="hidden max-h-48 overflow-y-auto border-t border-white/5 divide-y divide-white/5 px-3 py-1 text-xs font-mono text-slate-300"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- 2. Separation Modes -->
+        <section class="glass-card rounded-2xl p-5 sm:p-6 space-y-5">
+          <div class="flex items-center justify-between">
+            <h2 class="text-base font-semibold flex items-center gap-2 text-white">
+              <i data-lucide="scissors" class="w-4 h-4 text-indigo-400"></i>
+              2. How to Separate
+            </h2>
+          </div>
+
+          <!-- Mode Tabs -->
+          <div class="grid grid-cols-3 gap-2 p-1 bg-slate-950/60 rounded-xl border border-white/5">
+            <button type="button" data-mode="chunk" class="mode-tab py-2 px-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center justify-center gap-1.5 bg-sky-500/20 text-sky-300 border border-sky-500/30">
+              <i data-lucide="layers" class="w-3.5 h-3.5"></i>
+              <span>JSONs / ZIP</span>
+            </button>
+            <button type="button" data-mode="parts" class="mode-tab py-2 px-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center justify-center gap-1.5 text-slate-400 hover:text-slate-200 border border-transparent">
+              <i data-lucide="layout-grid" class="w-3.5 h-3.5"></i>
+              <span>Equal Parts</span>
+            </button>
+            <button type="button" data-mode="keyword" class="mode-tab py-2 px-2 rounded-lg text-xs sm:text-sm font-medium transition flex items-center justify-center gap-1.5 text-slate-400 hover:text-slate-200 border border-transparent">
+              <i data-lucide="filter" class="w-3.5 h-3.5"></i>
+              <span>Keyword</span>
+            </button>
+          </div>
+
+          <!-- Mode Panels -->
+          <div class="space-y-4">
+            <!-- Mode A: Chunk Size -->
+            <div id="panel-chunk" class="mode-panel space-y-2">
+              <label for="chunkSizeInput" class="block text-xs font-medium text-slate-300">JSONs per ZIP (N)</label>
+              <input id="chunkSizeInput" type="number" min="1" value="10" class="w-full bg-slate-900/70 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500 transition" />
+              <p class="text-[11px] text-slate-400 leading-relaxed">
+                Example: <span class="text-slate-200">30 JSONs</span> with N=10 → 3 ZIPs (10, 10, 10).
+                <span class="text-slate-200">35 JSONs</span> with N=10 → 4 ZIPs (10, 10, 10, and <span class="text-amber-300">remaining_part_4</span> with 5). Nothing is ever dropped.
+              </p>
+            </div>
+
+            <!-- Mode B: Equal Parts -->
+            <div id="panel-parts" class="mode-panel hidden space-y-2">
+              <label for="numPartsInput" class="block text-xs font-medium text-slate-300">Number of equal parts (X)</label>
+              <input id="numPartsInput" type="number" min="1" value="3" class="w-full bg-slate-900/70 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500 transition" />
+              <p class="text-[11px] text-slate-400">Evenly distributes JSONs across X ZIPs, putting any remainder in the final ZIP.</p>
+            </div>
+
+            <!-- Mode C: Keyword / JSON Key-Value -->
+            <div id="panel-keyword" class="mode-panel hidden space-y-3">
+              <div>
+                <label for="keywordsInput" class="block text-xs font-medium text-slate-300 mb-1.5">Comma-separated keywords or key:value</label>
+                <input id="keywordsInput" type="text" placeholder="fc, active, expired" class="w-full bg-slate-900/70 border border-slate-700 rounded-xl px-4 py-2.5 text-sm text-white focus:outline-none focus:border-sky-500 transition" />
+              </div>
+              <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2 pt-1">
+                <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                  <input id="matchContentCheckbox" type="checkbox" checked class="rounded bg-slate-900 border-slate-700 text-sky-500 focus:ring-sky-500" />
+                  Search inside JSON content
+                </label>
+                <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                  <input id="includeRemainingCheckbox" type="checkbox" checked class="rounded bg-slate-900 border-slate-700 text-sky-500 focus:ring-sky-500" />
+                  Create <code class="text-amber-300">remaining.zip</code> for unmatched
+                </label>
+              </div>
+            </div>
+
+            <!-- Output Prefix & Refresh -->
+            <div class="pt-3 border-t border-white/5 flex flex-col sm:flex-row sm:items-center gap-3">
+              <div class="flex-1">
+                <label for="prefixInput" class="block text-xs font-medium text-slate-300 mb-1.5">Output Filename Prefix</label>
+                <input id="prefixInput" type="text" value="batch" placeholder="batch" class="w-full bg-slate-900/70 border border-slate-700 rounded-xl px-4 py-2 text-sm text-white focus:outline-none focus:border-sky-500 transition" />
+              </div>
+              <div class="sm:pt-5">
+                <button id="previewPlanBtn" type="button" class="w-full sm:w-auto px-5 py-2.5 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 text-sm font-medium text-white flex items-center justify-center gap-2 transition active:scale-[0.98]">
+                  <i data-lucide="refresh-cw" class="w-4 h-4 text-sky-400"></i>
+                  Update Plan
+                </button>
+              </div>
+            </div>
+          </div>
+        </section>
+
+      </div>
+
+      <!-- Right Column: Telegram Config & Actions (5 cols) -->
+      <div class="lg:col-span-5 space-y-6">
+
+        <!-- 3. Telegram Bot Configuration -->
+        <section class="glass-card rounded-2xl p-5 sm:p-6 space-y-4">
+          <div class="flex items-center justify-between gap-2">
+            <h2 class="text-base font-semibold flex items-center gap-2 text-white">
+              <i data-lucide="send" class="w-4 h-4 text-sky-400"></i>
+              3. Telegram Bot Config
+            </h2>
+            <div class="flex items-center gap-1.5">
+              <button id="toggleCredsBtn" type="button" class="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-white/10 flex items-center gap-1 transition">
+                <i id="credsEyeIcon" data-lucide="eye" class="w-3.5 h-3.5"></i>
+                <span id="credsToggleLabel">Show</span>
+              </button>
+              <button id="resetCredsBtn" type="button" title="Reset to default prefilled credentials" class="text-[11px] font-medium px-2.5 py-1 rounded-lg bg-slate-800 hover:bg-slate-700 text-slate-300 border border-white/10 flex items-center gap-1 transition">
+                <i data-lucide="rotate-ccw" class="w-3.5 h-3.5"></i>
+                Reset
+              </button>
+            </div>
+          </div>
+
+          <div class="space-y-3.5">
+            <!-- Bot Token (Masked by default) -->
+            <div>
+              <label for="botTokenInput" class="block text-xs font-medium text-slate-300 mb-1">Bot Token</label>
+              <input id="botTokenInput" type="password" placeholder="123456789:ABC..." class="w-full bg-slate-900/70 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-sky-500 transition font-mono" />
+            </div>
+
+            <!-- Chat ID (Masked by default) -->
+            <div>
+              <label for="chatIdInput" class="block text-xs font-medium text-slate-300 mb-1">Chat ID</label>
+              <input id="chatIdInput" type="password" placeholder="5647783148" class="w-full bg-slate-900/70 border border-slate-700 rounded-xl px-3.5 py-2.5 text-xs text-white focus:outline-none focus:border-sky-500 transition font-mono" />
+            </div>
+
+            <!-- Delay Slider -->
+            <div class="pt-1">
+              <div class="flex items-center justify-between text-xs mb-1.5">
+                <span class="text-slate-300 font-medium">Delay between sends</span>
+                <span id="delayValueLabel" class="font-mono text-sky-400">700 ms</span>
+              </div>
+              <input id="delaySlider" type="range" min="500" max="3000" step="100" value="700" class="w-full" />
+              <div class="flex justify-between text-[10px] text-slate-500 mt-0.5">
+                <span>500ms</span>
+                <span>3000ms (Rate-limit safe)</span>
+              </div>
+            </div>
+
+            <!-- Save Credentials Checkbox -->
+            <div class="flex items-center justify-between pt-1">
+              <label class="inline-flex items-center gap-2 text-xs text-slate-300 cursor-pointer">
+                <input id="saveCredsCheckbox" type="checkbox" checked class="rounded bg-slate-900 border-slate-700 text-sky-500 focus:ring-sky-500" />
+                Save to localStorage
+              </label>
+              <span class="text-[10px] text-emerald-400/90 font-medium">Prefilled ✓</span>
+            </div>
+          </div>
+
+          <!-- Primary Actions -->
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3 pt-3 border-t border-white/5">
+            <button id="downloadAllBtn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 border border-white/10 text-sm font-medium text-white flex items-center justify-center gap-2 transition active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed">
+              <i data-lucide="download" class="w-4 h-4 text-emerald-400"></i>
+              Download All ZIPs
+            </button>
+            <button id="sendAllBtn" type="button" class="w-full py-2.5 px-4 rounded-xl bg-gradient-to-r from-sky-500 to-indigo-600 hover:from-sky-400 hover:to-indigo-500 text-sm font-semibold text-white shadow-lg shadow-sky-500/20 flex items-center justify-center gap-2 transition active:scale-[0.98] disabled:opacity-40 disabled:cursor-not-allowed">
+              <i data-lucide="send" class="w-4 h-4"></i>
+              Send All to Telegram
+            </button>
+          </div>
+
+          <!-- Cancel Button -->
+          <button id="cancelSendBtn" type="button" class="hidden w-full py-2.5 px-4 rounded-xl bg-rose-500/20 hover:bg-rose-500/30 border border-rose-500/40 text-sm font-semibold text-rose-300 flex items-center justify-center gap-2 transition">
+            <i data-lucide="square" class="w-4 h-4"></i>
+            Stop / Cancel Sending
+          </button>
+
+          <!-- Progress Bar -->
+          <div id="progressSection" class="hidden space-y-1.5 pt-2">
+            <div class="flex items-center justify-between text-xs">
+              <span id="progressStatusText" class="text-slate-300 font-medium">Preparing...</span>
+              <span id="progressPercent" class="font-mono text-sky-400">0%</span>
+            </div>
+            <div class="w-full h-2.5 bg-slate-950 rounded-full overflow-hidden border border-white/5">
+              <div id="progressBar" class="h-full bg-gradient-to-r from-sky-500 via-indigo-400 to-emerald-400 transition-all duration-300 rounded-full" style="width: 0%"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- Scrollable Dark Terminal Status Log -->
+        <section class="glass-card rounded-2xl overflow-hidden">
+          <div class="flex items-center justify-between px-4 py-2.5 bg-slate-950/70 border-b border-white/5">
+            <div class="flex items-center gap-2">
+              <span class="flex gap-1">
+                <span class="w-2.5 h-2.5 rounded-full bg-rose-500/80"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-amber-500/80"></span>
+                <span class="w-2.5 h-2.5 rounded-full bg-emerald-500/80"></span>
+              </span>
+              <span class="text-xs font-mono text-slate-400 ml-1">status.log</span>
+            </div>
+            <button id="clearLogBtn" type="button" class="text-[11px] text-slate-400 hover:text-white transition">Clear</button>
+          </div>
+          <div id="terminalLog" class="h-44 overflow-y-auto bg-[#03060e] p-3 font-mono text-[11px] space-y-1 leading-relaxed text-slate-300">
+            <div class="text-slate-500">[ready] Waiting for ZIP upload...</div>
+          </div>
+        </section>
+
+      </div>
+    </div>
+
+    <!-- Live Split Plan Preview (Full Width) -->
+    <section id="planSection" class="hidden glass-card rounded-2xl p-5 sm:p-6 space-y-4">
+      <div class="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+        <h2 class="text-base font-semibold flex items-center gap-2 text-white">
+          <i data-lucide="list-checks" class="w-4 h-4 text-emerald-400"></i>
+          Live Split Plan Preview
+        </h2>
+        <span id="planSummaryBadge" class="text-xs font-medium px-3 py-1 rounded-full bg-slate-800 text-slate-300 border border-white/5 self-start sm:self-auto">
+          0 ZIPs planned
+        </span>
+      </div>
+
+      <div id="planList" class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-3 max-h-[420px] overflow-y-auto pr-1"></div>
+    </section>
+
+  </div>
+
+  <script>
+    // ---------- Defaults ----------
+    const DEFAULT_CHAT_ID = '5647783148';
+    const DEFAULT_BOT_TOKEN = '8705942752:AAE2kk91ODRJbqKNqvJUg6PipiLsiGWkPvI';
+    const STORAGE_KEY = 'json_zip_sep_tg_creds_v2';
+
+    // ---------- State ----------
+    let sourceZipFile = null;
+    let jsonEntries = [];
+    let ignoredFilesCount = 0;
+    let currentMode = 'chunk'; // 'chunk' | 'parts' | 'keyword'
+    let splitPlan = [];
+    let isSending = false;
+    let cancelRequested = false;
+    let credsVisible = false;
+
+    // ---------- DOM Refs ----------
+    const dropzone = document.getElementById('dropzone');
+    const zipInput = document.getElementById('zipInput');
+    const clearZipBtn = document.getElementById('clearZipBtn');
+    const zipSummary = document.getElementById('zipSummary');
+    const jsonCountEl = document.getElementById('jsonCount');
+    const ignoredCountEl = document.getElementById('ignoredCount');
+    const zipSizeEl = document.getElementById('zipSize');
+    const sortOrderSelect = document.getElementById('sortOrder');
+    const toggleFileListBtn = document.getElementById('toggleFileListBtn');
+    const fileListContainer = document.getElementById('fileListContainer');
+    const fileListChevron = document.getElementById('fileListChevron');
+    const previewCountLabel = document.getElementById('previewCountLabel');
+
+    const modeTabs = document.querySelectorAll('.mode-tab');
+    const modePanels = document.querySelectorAll('.mode-panel');
+    const chunkSizeInput = document.getElementById('chunkSizeInput');
+    const numPartsInput = document.getElementById('numPartsInput');
+    const keywordsInput = document.getElementById('keywordsInput');
+    const matchContentCheckbox = document.getElementById('matchContentCheckbox');
+    const includeRemainingCheckbox = document.getElementById('includeRemainingCheckbox');
+    const prefixInput = document.getElementById('prefixInput');
+    const previewPlanBtn = document.getElementById('previewPlanBtn');
+
+    const botTokenInput = document.getElementById('botTokenInput');
+    const chatIdInput = document.getElementById('chatIdInput');
+    const toggleCredsBtn = document.getElementById('toggleCredsBtn');
+    const credsEyeIcon = document.getElementById('credsEyeIcon');
+    const credsToggleLabel = document.getElementById('credsToggleLabel');
+    const resetCredsBtn = document.getElementById('resetCredsBtn');
+    const delaySlider = document.getElementById('delaySlider');
+    const delayValueLabel = document.getElementById('delayValueLabel');
+    const saveCredsCheckbox = document.getElementById('saveCredsCheckbox');
+
+    const downloadAllBtn = document.getElementById('downloadAllBtn');
+    const sendAllBtn = document.getElementById('sendAllBtn');
+    const cancelSendBtn = document.getElementById('cancelSendBtn');
+    const progressSection = document.getElementById('progressSection');
+    const progressStatusText = document.getElementById('progressStatusText');
+    const progressPercent = document.getElementById('progressPercent');
+    const progressBar = document.getElementById('progressBar');
+
+    const terminalLog = document.getElementById('terminalLog');
+    const clearLogBtn = document.getElementById('clearLogBtn');
+    const planSection = document.getElementById('planSection');
+    const planSummaryBadge = document.getElementById('planSummaryBadge');
+    const planList = document.getElementById('planList');
+
+    // ---------- Helpers ----------
+    function escapeHtml(str) {
+      return String(str).replace(/[&<>"']/g, m => ({
+        '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;'
+      }[m]));
+    }
+
+    function formatBytes(bytes) {
+      if (bytes === 0) return '0 B';
+      const k = 1024;
+      const sizes = ['B', 'KB', 'MB', 'GB'];
+      const i = Math.floor(Math.log(bytes) / Math.log(k));
+      return parseFloat((bytes / Math.pow(k, i)).toFixed(1)) + ' ' + sizes[i];
+    }
+
+    function sanitizePrefix(val) {
+      return (val || 'batch').trim().replace(/[^a-zA-Z0-9_-]/g, '_') || 'batch';
+    }
+
+    const sleep = (ms) => new Promise(res => setTimeout(res, ms));
+
+    function logLine(message, type = 'info') {
+      const time = new Date().toLocaleTimeString([], { hour12: false });
+      const colors = {
+        info: 'text-sky-300',
+        success: 'text-emerald-400',
+        error: 'text-rose-400',
+        warning: 'text-amber-300',
+        muted: 'text-slate-400'
+      };
+      const div = document.createElement('div');
+      div.className = colors[type] || colors.info;
+      div.textContent = `[${time}] ${message}`;
+      terminalLog.appendChild(div);
+      terminalLog.scrollTop = terminalLog.scrollHeight;
+    }
+
+    function showToast(message, type = 'info') {
+      const container = document.getElementById('toastContainer');
+      const colors = {
+        info: 'bg-slate-900/95 border-sky-500/40 text-sky-200',
+        success: 'bg-slate-900/95 border-emerald-500/40 text-emerald-200',
+        error: 'bg-slate-900/95 border-rose-500/40 text-rose-200',
+        warning: 'bg-slate-900/95 border-amber-500/40 text-amber-200'
+      };
+      const icons = {
+        info: 'info', success: 'check-circle-2', error: 'alert-circle', warning: 'alert-triangle'
+      };
+      const el = document.createElement('div');
+      el.className = `pointer-events-auto flex items-start gap-2.5 p-3.5 rounded-xl border shadow-xl backdrop-blur-md text-xs font-medium transition-all duration-300 ${colors[type]}`;
+      el.innerHTML = `<i data-lucide="${icons[type]}" class="w-4 h-4 shrink-0 mt-0.5"></i><span class="leading-relaxed">${escapeHtml(message)}</span>`;
+      container.appendChild(el);
+      lucide.createIcons();
+      setTimeout(() => {
+        el.style.opacity = '0';
+        el.style.transform = 'translateY(-6px)';
+        setTimeout(() => el.remove(), 300);
+      }, 3800);
+    }
+
+    // ---------- Credentials ----------
+    function loadCredentials() {
+      try {
+        const raw = localStorage.getItem(STORAGE_KEY);
+        if (raw) {
+          const data = JSON.parse(raw);
+          botTokenInput.value = data.token || DEFAULT_BOT_TOKEN;
+          chatIdInput.value = data.chatId || DEFAULT_CHAT_ID;
+          saveCredsCheckbox.checked = true;
+          return;
+        }
+      } catch (e) {
+        console.warn('localStorage load error', e);
+      }
+      botTokenInput.value = DEFAULT_BOT_TOKEN;
+      chatIdInput.value = DEFAULT_CHAT_ID;
+    }
+
+    function persistCredentials() {
+      try {
+        if (saveCredsCheckbox.checked) {
+          localStorage.setItem(STORAGE_KEY, JSON.stringify({
+            token: botTokenInput.value.trim(),
+            chatId: chatIdInput.value.trim()
+          }));
+        } else {
+          localStorage.removeItem(STORAGE_KEY);
+        }
+      } catch (e) {
+        console.warn('localStorage save error', e);
+      }
+    }
+
+    function resetCredentialsToDefault() {
+      botTokenInput.value = DEFAULT_BOT_TOKEN;
+      chatIdInput.value = DEFAULT_CHAT_ID;
+      persistCredentials();
+      logLine('Credentials reset to default.', 'info');
+      showToast('Credentials reset to default values.', 'info');
+    }
+
+    // ---------- ZIP Upload & Parsing ----------
+    async function handleZipFile(file) {
+      if (!file) return;
+      if (!file.name.toLowerCase().endsWith('.zip')) {
+        showToast('Please select a valid .zip file.', 'error');
+        return;
+      }
+      try {
+        const zip = await JSZip.loadAsync(file);
+        sourceZipFile = file;
+        jsonEntries = [];
+        ignoredFilesCount = 0;
+
+        zip.forEach((relativePath, zipEntry) => {
+          if (zipEntry.dir) return;
+          if (relativePath.includes('__MACOSX/') || relativePath.split('/').pop().startsWith('._')) {
+            ignoredFilesCount++;
+            return;
+          }
+          if (relativePath.toLowerCase().endsWith('.json')) {
+            const parts = relativePath.split('/');
+            jsonEntries.push({
+              path: relativePath,
+              name: parts[parts.length - 1],
+              zipEntry
+            });
+          } else {
+            ignoredFilesCount++;
+          }
+        });
+
+        if (jsonEntries.length === 0) {
+          showToast('No .json files found in this ZIP.', 'warning');
+          logLine(`No .json files found in "${file.name}".`, 'warning');
+          resetZipState();
+          return;
+        }
+
+        jsonCountEl.textContent = jsonEntries.length;
+        ignoredCountEl.textContent = ignoredFilesCount;
+        zipSizeEl.textContent = formatBytes(file.size);
+        previewCountLabel.textContent = jsonEntries.length;
+        zipSummary.classList.remove('hidden');
+        clearZipBtn.classList.remove('hidden');
+
+        renderFilePreview();
+        await buildSplitPlan();
+        logLine(`Loaded "${file.name}": ${jsonEntries.length} JSONs (${ignoredFilesCount} ignored).`, 'success');
+        showToast(`Loaded ${jsonEntries.length} JSON files.`, 'success');
+      } catch (err) {
+        console.error(err);
+        showToast('Failed to parse ZIP file.', 'error');
+        logLine(`Error parsing ZIP: ${err.message}`, 'error');
+        resetZipState();
+      }
+    }
+
+    function resetZipState() {
+      sourceZipFile = null;
+      jsonEntries = [];
+      ignoredFilesCount = 0;
+      splitPlan = [];
+      zipInput.value = '';
+      zipSummary.classList.add('hidden');
+      clearZipBtn.classList.add('hidden');
+      planSection.classList.add('hidden');
+      progressSection.classList.add('hidden');
+    }
+
+    function getSortedEntries() {
+      const copy = [...jsonEntries];
+      const order = sortOrderSelect.value;
+      if (order === 'az') copy.sort((a, b) => a.name.localeCompare(b.name));
+      else if (order === 'za') copy.sort((a, b) => b.name.localeCompare(a.name));
+      else if (order === 'reversed') copy.reverse();
+      return copy;
+    }
+
+    function renderFilePreview() {
+      const sorted = getSortedEntries();
+      previewCountLabel.textContent = sorted.length;
+      fileListContainer.innerHTML = sorted.map((e, i) => `
+        <div class="py-1.5 flex items-center justify-between gap-2">
+          <span class="truncate" title="${escapeHtml(e.path)}">${i + 1}. ${escapeHtml(e.path)}</span>
+        </div>
+      `).join('');
+    }
+
+    // ---------- Split Plan Generation ----------
+    async function buildSplitPlan() {
+      if (jsonEntries.length === 0) return;
+
+      const entries = getSortedEntries();
+      const prefix = sanitizePrefix(prefixInput.value);
+      const plan = [];
+
+      if (currentMode === 'chunk') {
+        const size = Math.max(1, parseInt(chunkSizeInput.value, 10) || 10);
+        const totalParts = Math.ceil(entries.length / size);
+        for (let i = 0; i < entries.length; i += size) {
+          const partNum = Math.floor(i / size) + 1;
+          const slice = entries.slice(i, i + size);
+          const isRemainder = partNum === totalParts && slice.length < size;
+          const filename = isRemainder
+            ? `${prefix}_remaining_part_${partNum}_of_${totalParts}.zip`
+            : `${prefix}_part_${partNum}_of_${totalParts}.zip`;
+          plan.push({
+            id: `part-${partNum}`,
+            filename,
+            label: isRemainder ? `Remaining Part ${partNum}/${totalParts}` : `Part ${partNum}/${totalParts}`,
+            isRemainder,
+            entries: slice,
+            status: 'pending',
+            error: null
+          });
+        }
+      } else if (currentMode === 'parts') {
+        const numParts = Math.min(entries.length, Math.max(1, parseInt(numPartsInput.value, 10) || 1));
+        const baseSize = Math.floor(entries.length / numParts);
+        const remainder = entries.length % numParts;
+        let offset = 0;
+        for (let p = 0; p < numParts; p++) {
+          const partNum = p + 1;
+          const isLast = partNum === numParts;
+          const count = isLast ? entries.length - offset : baseSize;
+          const isRemainder = isLast && remainder > 0;
+          const filename = isRemainder
+            ? `${prefix}_remaining_part_${partNum}_of_${numParts}.zip`
+            : `${prefix}_part_${partNum}_of_${numParts}.zip`;
+          plan.push({
+            id: `part-${partNum}`,
+            filename,
+            label: isRemainder ? `Part ${partNum}/${numParts} (+remainder)` : `Part ${partNum}/${numParts}`,
+            isRemainder,
+            entries: entries.slice(offset, offset + count),
+            status: 'pending',
+            error: null
+          });
+          offset += count;
+        }
+      } else if (currentMode === 'keyword') {
+        const rawKeywords = keywordsInput.value.split(',').map(k => k.trim()).filter(Boolean);
+        if (rawKeywords.length === 0) {
+          splitPlan = [];
+          renderSplitPlan();
+          return;
+        }
+        const groups = new Map();
+        rawKeywords.forEach(k => groups.set(k, []));
+        const remaining = [];
+        const matchContent = matchContentCheckbox.checked;
+
+        for (const item of entries) {
+          let matchedKey = null;
+          const lowerPath = item.path.toLowerCase();
+          for (const kw of rawKeywords) {
+            if (lowerPath.includes(kw.toLowerCase())) {
+              matchedKey = kw;
+              break;
+            }
+          }
+          if (!matchedKey && matchContent) {
+            try {
+              const text = (await item.zipEntry.async('string')).toLowerCase();
+              for (const kw of rawKeywords) {
+                if (text.includes(kw.toLowerCase())) {
+                  matchedKey = kw;
+                  break;
+                }
+              }
+            } catch (err) {
+              console.warn('Content read skipped:', item.path);
+            }
+          }
+          if (matchedKey) groups.get(matchedKey).push(item);
+          else remaining.push(item);
+        }
+
+        let idx = 1;
+        for (const [kw, list] of groups.entries()) {
+          if (list.length > 0) {
+            const safeKw = kw.replace(/[^a-zA-Z0-9_-]/g, '_');
+            plan.push({
+              id: `kw-${idx++}`,
+              filename: `${prefix}_${safeKw}.zip`,
+              label: `Keyword: ${kw}`,
+              isRemainder: false,
+              entries: list,
+              status: 'pending',
+              error: null
+            });
+          }
+        }
+        if (includeRemainingCheckbox.checked && remaining.length > 0) {
+          plan.push({
+            id: 'kw-remaining',
+            filename: `${prefix}_remaining.zip`,
+            label: 'Remaining (Unmatched)',
+            isRemainder: true,
+            entries: remaining,
+            status: 'pending',
+            error: null
+          });
+        }
+      }
+
+      splitPlan = plan;
+      renderSplitPlan();
+    }
+
+    function renderSplitPlan() {
+      if (splitPlan.length === 0) {
+        planSection.classList.add('hidden');
+        return;
+      }
+      planSection.classList.remove('hidden');
+      const totalFiles = splitPlan.reduce((s, p) => s + p.entries.length, 0);
+      planSummaryBadge.textContent = `${splitPlan.length} ZIP${splitPlan.length === 1 ? '' : 's'} • ${totalFiles} JSONs`;
+
+      planList.innerHTML = splitPlan.map((part, idx) => {
+        const badgeStyles = {
+          pending: 'bg-slate-800 text-slate-300 border-white/10',
+          sending: 'bg-sky-500/20 text-sky-300 border-sky-500/30 animate-pulse',
+          sent: 'bg-emerald-500/20 text-emerald-300 border-emerald-500/30',
+          failed: 'bg-rose-500/20 text-rose-300 border-rose-500/30'
+        };
+        const statusText = {
+          pending: 'Ready', sending: 'Sending...', sent: 'Sent ✓', failed: 'Failed'
+        };
+        const cardBorder = part.isRemainder ? 'border-amber-500/35 bg-amber-500/5' : 'border-white/5 bg-slate-900/60';
+        return `
+          <div class="border ${cardBorder} rounded-xl p-3.5 flex flex-col justify-between gap-2.5">
+            <div class="flex items-start justify-between gap-2">
+              <div class="min-w-0">
+                <p class="text-sm font-semibold text-white truncate" title="${escapeHtml(part.filename)}">${escapeHtml(part.filename)}</p>
+                <p class="text-xs ${part.isRemainder ? 'text-amber-300' : 'text-slate-400'}">
+                  ${escapeHtml(part.label)} • <span class="font-semibold text-sky-400">${part.entries.length}</span> JSONs
+                </p>
+              </div>
+              <span class="shrink-0 text-[10px] font-semibold px-2 py-0.5 rounded-full border ${badgeStyles[part.status]}">
+                ${statusText[part.status]}
+              </span>
+            </div>
+            ${part.error ? `<p class="text-[11px] text-rose-400 bg-rose-500/10 rounded-lg px-2.5 py-1.5 break-words">${escapeHtml(part.error)}</p>` : ''}
+            <div class="flex items-center justify-end gap-2 pt-1 border-t border-white/5">
+              <button type="button" onclick="downloadSinglePart(${idx})" class="text-[11px] font-medium text-slate-300 hover:text-emerald-300 flex items-center gap-1 px-2 py-1 rounded-lg hover:bg-emerald-500/10 transition">
+                <i data-lucide="download" class="w-3.5 h-3.5"></i> Download ZIP
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+
+      lucide.createIcons();
+    }
+
+    // ---------- Build & Download ----------
+    async function generateZipBlob(part) {
+      const newZip = new JSZip();
+      for (const item of part.entries) {
+        const content = await item.zipEntry.async('uint8array');
+        newZip.file(item.path, content);
+      }
+      return await newZip.generateAsync({ type: 'blob', compression: 'DEFLATE' });
+    }
+
+    function triggerBlobDownload(blob, filename) {
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = filename;
+      document.body.appendChild(a);
+      a.click();
+      document.body.removeChild(a);
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
+    }
+
+    window.downloadSinglePart = async (index) => {
+      const part = splitPlan[index];
+      if (!part) return;
+      try {
+        const blob = await generateZipBlob(part);
+        triggerBlobDownload(blob, part.filename);
+        logLine(`Downloaded ${part.filename} (${part.entries.length} JSONs).`, 'success');
+      } catch (err) {
+        logLine(`Download failed for ${part.filename}: ${err.message}`, 'error');
+        showToast(`Failed to download ${part.filename}`, 'error');
+      }
+    };
+
+    async function downloadAllParts() {
+      if (jsonEntries.length === 0) {
+        showToast('Please upload a ZIP file first.', 'warning');
+        return;
+      }
+      await buildSplitPlan();
+      logLine(`Downloading ${splitPlan.length} ZIP files sequentially...`, 'info');
+      for (let i = 0; i < splitPlan.length; i++) {
+        const part = splitPlan[i];
+        try {
+          const blob = await generateZipBlob(part);
+          triggerBlobDownload(blob, part.filename);
+          logLine(`Downloaded ${part.filename} (${part.entries.length} JSONs).`, 'success');
+          await sleep(250);
+        } catch (err) {
+          logLine(`Failed ${part.filename}: ${err.message}`, 'error');
+        }
+      }
+    }
+
+    // ---------- Send All to Telegram ----------
+    async function sendAllToTelegram() {
+      if (isSending) return;
+      if (jsonEntries.length === 0) {
+        showToast('Please upload a ZIP file first.', 'warning');
+        return;
+      }
+      const token = botTokenInput.value.trim();
+      const chatId = chatIdInput.value.trim();
+      if (!token || !chatId) {
+        showToast('Bot Token and Chat ID are required.', 'error');
+        return;
+      }
+
+      persistCredentials();
+      await buildSplitPlan();
+      if (splitPlan.length === 0) return;
+
+      isSending = true;
+      cancelRequested = false;
+      sendAllBtn.disabled = true;
+      downloadAllBtn.disabled = true;
+      cancelSendBtn.classList.remove('hidden');
+      progressSection.classList.remove('hidden');
+
+      const delayMs = parseInt(delaySlider.value, 10) || 700;
+      const totalParts = splitPlan.length;
+      let sentCount = 0;
+      let failCount = 0;
+
+      splitPlan.forEach(p => { p.status = 'pending'; p.error = null; });
+      renderSplitPlan();
+      logLine(`Starting Telegram upload: ${totalParts} ZIPs (delay ${delayMs}ms)...`, 'info');
+
+      for (let i = 0; i < totalParts; i++) {
+        if (cancelRequested) {
+          logLine(`Cancelled by user after ${sentCount} sent.`, 'warning');
+          progressStatusText.textContent = `Cancelled (${sentCount} sent)`;
+          break;
+        }
+
+        const part = splitPlan[i];
+        part.status = 'sending';
+        part.error = null;
+        renderSplitPlan();
+
+        const pct = Math.round((i / totalParts) * 100);
+        progressBar.style.width = `${pct}%`;
+        progressPercent.textContent = `${pct}%`;
+        progressStatusText.textContent = `Sending Part ${i + 1}/${totalParts}: ${part.filename}`;
+
+        try {
+          const blob = await generateZipBlob(part);
+          const formData = new FormData();
+          formData.append('chat_id', chatId);
+          formData.append('document', blob, part.filename);
+          const caption = `Part ${i + 1}/${totalParts} • ${part.entries.length} JSONs • ${part.filename}`;
+          formData.append('caption', caption);
+
+          const res = await fetch(`https://api.telegram.org/bot${token}/sendDocument`, {
+            method: 'POST',
+            body: formData
+          });
+          const data = await res.json();
+
+          if (!res.ok || !data.ok) {
+            throw new Error(data.description || `HTTP ${res.status}`);
+          }
+
+          part.status = 'sent';
+          sentCount++;
+          logLine(`✓ Sent Part ${i + 1}/${totalParts}: ${part.filename} (${part.entries.length} JSONs)`, 'success');
+        } catch (err) {
+          part.status = 'failed';
+          part.error = err.message || 'Network/CORS error';
+          failCount++;
+          logLine(`✗ Failed ${part.filename}: ${part.error}`, 'error');
+        }
+
+        renderSplitPlan();
+
+        if (i < totalParts - 1 && !cancelRequested) {
+          await sleep(delayMs);
+        }
+      }
+
+      if (!cancelRequested) {
+        progressBar.style.width = '100%';
+        progressPercent.textContent = '100%';
+        progressStatusText.textContent = `Done: ${sentCount} sent, ${failCount} failed`;
+        logLine(`Completed: ${sentCount} sent, ${failCount} failed.`, failCount === 0 ? 'success' : 'warning');
+        showToast(
+          failCount === 0 ? `All ${sentCount} ZIPs sent to Telegram!` : `Done: ${sentCount} sent, ${failCount} failed.`,
+          failCount === 0 ? 'success' : 'warning'
+        );
+      }
+
+      isSending = false;
+      sendAllBtn.disabled = false;
+      downloadAllBtn.disabled = false;
+      cancelSendBtn.classList.add('hidden');
+    }
+
+    // ---------- Events ----------
+    zipInput.addEventListener('change', (e) => handleZipFile(e.target.files[0]));
+    ['dragenter', 'dragover'].forEach(ev => dropzone.addEventListener(ev, (e) => {
+      e.preventDefault();
+      dropzone.classList.add('border-sky-500', 'bg-sky-500/10');
+    }));
+    ['dragleave', 'drop'].forEach(ev => dropzone.addEventListener(ev, (e) => {
+      e.preventDefault();
+      dropzone.classList.remove('border-sky-500', 'bg-sky-500/10');
+    }));
+    dropzone.addEventListener('drop', (e) => {
+      const file = e.dataTransfer?.files?.[0];
+      if (file) handleZipFile(file);
+    });
+
+    clearZipBtn.addEventListener('click', resetZipState);
+    sortOrderSelect.addEventListener('change', () => { renderFilePreview(); buildSplitPlan(); });
+
+    toggleFileListBtn.addEventListener('click', () => {
+      const hidden = fileListContainer.classList.toggle('hidden');
+      fileListChevron.style.transform = hidden ? 'rotate(0deg)' : 'rotate(180deg)';
+    });
+
+    modeTabs.forEach(tab => tab.addEventListener('click', () => {
+      currentMode = tab.dataset.mode;
+      modeTabs.forEach(t => {
+        t.classList.remove('bg-sky-500/20', 'text-sky-300', 'border-sky-500/30');
+        t.classList.add('text-slate-400', 'border-transparent');
+      });
+      tab.classList.add('bg-sky-500/20', 'text-sky-300', 'border-sky-500/30');
+      tab.classList.remove('text-slate-400', 'border-transparent');
+      modePanels.forEach(p => p.classList.add('hidden'));
+      document.getElementById(`panel-${currentMode}`).classList.remove('hidden');
+      buildSplitPlan();
+    }));
+
+    // Live updates on input change
+    [chunkSizeInput, numPartsInput, prefixInput, keywordsInput].forEach(el => {
+      el.addEventListener('input', () => buildSplitPlan());
+    });
+    [matchContentCheckbox, includeRemainingCheckbox].forEach(el => {
+      el.addEventListener('change', () => buildSplitPlan());
+    });
+    previewPlanBtn.addEventListener('click', () => buildSplitPlan());
+
+    toggleCredsBtn.addEventListener('click', () => {
+      credsVisible = !credsVisible;
+      const type = credsVisible ? 'text' : 'password';
+      botTokenInput.type = type;
+      chatIdInput.type = type;
+      credsToggleLabel.textContent = credsVisible ? 'Hide' : 'Show';
+      credsEyeIcon.setAttribute('data-lucide', credsVisible ? 'eye-off' : 'eye');
+      lucide.createIcons();
+    });
+
+    resetCredsBtn.addEventListener('click', resetCredentialsToDefault);
+    saveCredsCheckbox.addEventListener('change', persistCredentials);
+    botTokenInput.addEventListener('change', persistCredentials);
+    chatIdInput.addEventListener('change', persistCredentials);
+
+    delaySlider.addEventListener('input', () => {
+      delayValueLabel.textContent = `${delaySlider.value} ms`;
+    });
+
+    clearLogBtn.addEventListener('click', () => {
+      terminalLog.innerHTML = '<div class="text-slate-500">[ready] Log cleared.</div>';
+    });
+
+    downloadAllBtn.addEventListener('click', downloadAllParts);
+    sendAllBtn.addEventListener('click', sendAllToTelegram);
+    cancelSendBtn.addEventListener('click', () => { cancelRequested = true; });
+
+    // ---------- Init ----------
+    loadCredentials();
+    lucide.createIcons();
+  </script>
+</body>
+</html>
